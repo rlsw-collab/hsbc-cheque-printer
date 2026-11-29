@@ -10,7 +10,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-st.set_page_config(page_title="HSBC 支票列印系統", page_icon="🧾", layout="centered")
+st.set_page_config(page_title="支票列印系統", page_icon="🧾", layout="centered")
 
 
 # ================= 密碼登入驗證 =================
@@ -18,7 +18,7 @@ def check_password() -> bool:
     if st.session_state.get("authenticated", False):
         return True
 
-    st.title("🔒 HSBC 支票列印系統")
+    st.title("🔒 支票列印系統")
     pwd = st.text_input("請輸入存取密碼：", type="password", placeholder="輸入密碼後按 Enter")
     if st.button("登入", type="primary"):
         expected_pwd = st.secrets.get("APP_PASSWORD", "ck021018")
@@ -270,7 +270,7 @@ with st.sidebar:
 
 
 # ================= 主畫面 =================
-st.title("🧾 HSBC 支票列印助手")
+st.title("🧾 支票列印助手")
 
 col1, col2 = st.columns([2, 1])
 with col1:
@@ -344,7 +344,7 @@ pdf_bytes = draw_cheque_pdf(
 st.download_button(
     label="📥 下載列印用 PDF（第 1 頁正面 ＋ 第 2 頁背面）",
     data=pdf_bytes,
-    file_name=f"hsbc_cheque_{cheque_date}.pdf",
+    file_name=f"cheque_{cheque_date}.pdf",
     mime="application/pdf",
     type="primary",
     use_container_width=True
