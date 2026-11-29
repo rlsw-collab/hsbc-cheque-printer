@@ -13,12 +13,32 @@ from reportlab.pdfbase.ttfonts import TTFont
 st.set_page_config(page_title="HSBC 支票列印系統", page_icon="🧾", layout="centered")
 
 
+# ================= 密碼登入驗證 =================
+def check_password() -> bool:
+    if st.session_state.get("authenticated", False):
+        return True
+
+    st.title("🔒 HSBC 支票列印系統")
+    pwd = st.text_input("請輸入存取密碼：", type="password", placeholder="輸入密碼後按 Enter")
+    if st.button("登入", type="primary"):
+        expected_pwd = st.secrets.get("APP_PASSWORD", "ck021018")
+        if pwd == expected_pwd:
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("❌ 密碼錯誤，請重試。")
+    return False
+
+
+if not check_password():
+    st.stop()
+
+
 # ================= 直接從 Google Fonts 下載並快取繁體 TTF 字型 =================
 @st.cache_resource
 def load_cjk_font() -> str:
     font_path = "/tmp/NotoSansTC-Regular.ttf"
     if not os.path.exists(font_path):
-        # 從 Google Fonts 官方 GitHub 下載繁體中文 TTF
         url = "https://github.com/google/fonts/raw/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf"
         res = requests.get(url, timeout=15)
         res.raise_for_status()
@@ -242,6 +262,11 @@ with st.sidebar:
     cheque_h = st.number_input("支票總高度 (mm)", value=82.0, step=0.5)
     offset_x = st.number_input("左右微調 X (+向右 / -向左)", value=0.0, step=0.5)
     offset_y = st.number_input("上下微調 Y (+向下 / -向上)", value=0.0, step=0.5)
+
+    st.divider()
+    if st.button("🚪 登出鎖定", use_container_width=True):
+        st.session_state["authenticated"] = False
+        st.rerun()
 
 
 # ================= 主畫面 =================
