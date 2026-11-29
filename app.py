@@ -9,31 +9,26 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 
 st.set_page_config(page_title="HSBC 支票列印系統", page_icon="🧾", layout="centered")
 
 
-# ================= 註冊嵌入式中文字型 (徹底解決怪字亂碼) =================
-def get_chinese_font_name() -> str:
-    font_candidates = [
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
-        "C:/Windows/Fonts/msjh.ttc",
-    ]
-    for path in font_candidates:
-        if os.path.exists(path):
-            try:
-                pdfmetrics.registerFont(TTFont("CustomCJK", path, subfontIndex=0))
-                return "CustomCJK"
-            except Exception:
-                pass
-    pdfmetrics.registerFont(UnicodeCIDFont("MSung-Light"))
-    return "MSung-Light"
+# ================= 直接從 Google Fonts 下載並快取繁體 TTF 字型 =================
+@st.cache_resource
+def load_cjk_font() -> str:
+    font_path = "/tmp/NotoSansTC-Regular.ttf"
+    if not os.path.exists(font_path):
+        # 從 Google Fonts 官方 GitHub 下載繁體中文 TTF
+        url = "https://github.com/google/fonts/raw/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf"
+        res = requests.get(url, timeout=15)
+        res.raise_for_status()
+        with open(font_path, "wb") as f:
+            f.write(res.content)
+    pdfmetrics.registerFont(TTFont("NotoSansTC", font_path))
+    return "NotoSansTC"
 
 
-CJK_FONT = get_chinese_font_name()
+CJK_FONT = load_cjk_font()
 
 # ================= JSONBin.io API 設定 =================
 BIN_ID = st.secrets.get("JSONBIN_BIN_ID", "")
@@ -132,11 +127,6 @@ def draw_cheque_pdf(
     offset_y_mm: float,
     draw_crossing: bool
 ) -> bytes:
-    """
-    生成配合 Brother 紙匣直放 (82mm x 158mm) 的列印 PDF：
-    - 第 1 頁：支票正面（抬頭、日期、銀碼）
-    - 第 2 頁：支票背面（補充資料，如有填寫）
-    """
     buffer = io.BytesIO()
     page_w = cheque_h_mm * mm
     page_h = cheque_w_mm * mm
@@ -158,11 +148,11 @@ def draw_cheque_pdf(
     c.drawString(*set_pos(121, 25), f"{cheque_date.month:02d}")
     c.drawString(*set_pos(132, 25), f"{cheque_date.year}")
 
-    # 2. 抬頭 (Pay) - 使用嵌入式中文字型
+    # 2. 抬頭 (Pay)
     c.setFont(CJK_FONT, 12)
     c.drawString(*set_pos(22, 32), payee)
 
-    # 3. 英文銀碼 (收窄第一行至 36 字元，防止撞到右邊 HK$ 銀碼)
+    # 3. 英文銀碼 (分兩行避免撞到右邊銀碼框)
     c.setFont("Helvetica-Bold", 9.5)
     wrapped_lines = textwrap.wrap(amount_words, width=36)
     if len(wrapped_lines) >= 1:
@@ -276,7 +266,6 @@ back_notes = st.text_area(
 
 draw_crossing = st.checkbox("額外加印左上角雙劃線", key="form_crossing")
 
-# Save 到 JSONBin 雲端
 save_col1, save_col2 = st.columns([2, 1])
 with save_col1:
     custom_tag = st.text_input(
