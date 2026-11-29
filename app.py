@@ -1,4 +1,5 @@
 import io
+import os
 import textwrap
 from datetime import date, datetime
 import requests
@@ -7,12 +8,32 @@ from num2words import num2words
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 
-# 註冊內建繁體中文支援字體
-pdfmetrics.registerFont(UnicodeCIDFont('MSung-Light'))
-
 st.set_page_config(page_title="HSBC 支票列印系統", page_icon="🧾", layout="centered")
+
+
+# ================= 註冊嵌入式中文字型 (徹底解決怪字亂碼) =================
+def get_chinese_font_name() -> str:
+    font_candidates = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        "C:/Windows/Fonts/msjh.ttc",
+    ]
+    for path in font_candidates:
+        if os.path.exists(path):
+            try:
+                pdfmetrics.registerFont(TTFont("CustomCJK", path, subfontIndex=0))
+                return "CustomCJK"
+            except Exception:
+                pass
+    pdfmetrics.registerFont(UnicodeCIDFont("MSung-Light"))
+    return "MSung-Light"
+
+
+CJK_FONT = get_chinese_font_name()
 
 # ================= JSONBin.io API 設定 =================
 BIN_ID = st.secrets.get("JSONBIN_BIN_ID", "")
@@ -25,7 +46,6 @@ HEADERS = {
 
 
 def load_records_from_jsonbin() -> list:
-    """從 JSONBin 讀取最新支票紀錄"""
     if not BIN_ID or not API_KEY:
         return []
     try:
@@ -44,7 +64,6 @@ def load_records_from_jsonbin() -> list:
 
 
 def save_records_to_jsonbin(records: list) -> bool:
-    """將支票紀錄同步寫入 JSONBin"""
     if not BIN_ID or not API_KEY:
         st.warning("尚未設定 JSONBin Secrets，資料只暫存於本次瀏覽階段。")
         return False
@@ -65,11 +84,9 @@ def save_records_to_jsonbin(records: list) -> bool:
         return False
 
 
-# 初始化 Session State 紀錄庫（首次開啟自動從 JSONBin 拉取）
 if "records" not in st.session_state:
     st.session_state.records = load_records_from_jsonbin()
 
-# 初始化表單預設值
 for key, default_val in {
     "form_payee": "",
     "form_date": date.today(),
@@ -92,11 +109,11 @@ def amount_to_cheque_words(amount: float) -> str:
         dollars += 1
         cents = 0
 
-    dollar_words = num2words(dollars, lang='en').replace(',', '').replace('-', ' ').title()
+    dollar_words = num2words(dollars, lang="en").replace(",", "").replace("-", " ").title()
     dollar_words = " ".join(w.capitalize() for w in dollar_words.split())
 
     if cents > 0:
-        cent_words = num2words(cents, lang='en').replace('-', ' ').title()
+        cent_words = num2words(cents, lang="en").replace("-", " ").title()
         cent_words = " ".join(w.capitalize() for w in cent_words.split())
         return f"{dollar_words} Dollars And Cents {cent_words} Only"
     else:
@@ -104,7 +121,6 @@ def amount_to_cheque_words(amount: float) -> str:
 
 
 def draw_cheque_pdf(
-    mode: str,
     payee: str,
     cheque_date: date,
     amount: float,
@@ -116,58 +132,71 @@ def draw_cheque_pdf(
     offset_y_mm: float,
     draw_crossing: bool
 ) -> bytes:
-    """生成配合 Brother 紙匣直放 (82mm x 158mm) 的列印 PDF"""
+    """
+    生成配合 Brother 紙匣直放 (82mm x 158mm) 的列印 PDF：
+    - 第 1 頁：支票正面（抬頭、日期、銀碼）
+    - 第 2 頁：支票背面（補充資料，如有填寫）
+    """
     buffer = io.BytesIO()
     page_w = cheque_h_mm * mm
     page_h = cheque_w_mm * mm
     c = canvas.Canvas(buffer, pagesize=(page_w, page_h))
-
-    c.saveState()
-    c.translate(page_w, page_h)
-    c.rotate(-90)
 
     def set_pos(x_mm: float, y_mm: float):
         final_x = (x_mm + offset_x_mm) * mm
         final_y = -(y_mm + offset_y_mm) * mm
         return final_x, final_y
 
-    if mode == "正面 (抬頭、日期、銀碼)":
-        # 1. 日期 (DD  MM  YYYY)
-        c.setFont("Helvetica-Bold", 11)
-        c.drawString(*set_pos(111, 25), f"{cheque_date.day:02d}")
-        c.drawString(*set_pos(121, 25), f"{cheque_date.month:02d}")
-        c.drawString(*set_pos(132, 25), f"{cheque_date.year}")
+    # ================= 第 1 頁：支票正面 =================
+    c.saveState()
+    c.translate(page_w, page_h)
+    c.rotate(-90)
 
-        # 2. 抬頭 (Pay)
-        c.setFont("MSung-Light", 12)
-        c.drawString(*set_pos(22, 32), payee)
+    # 1. 日期 (DD  MM  YYYY)
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(*set_pos(111, 25), f"{cheque_date.day:02d}")
+    c.drawString(*set_pos(121, 25), f"{cheque_date.month:02d}")
+    c.drawString(*set_pos(132, 25), f"{cheque_date.year}")
 
-        # 3. 英文銀碼 (自動分兩行)
-        c.setFont("Helvetica-Bold", 10)
-        wrapped_lines = textwrap.wrap(amount_words, width=48)
-        if len(wrapped_lines) >= 1:
-            c.drawString(*set_pos(24, 41), wrapped_lines[0])
-        if len(wrapped_lines) >= 2:
-            c.drawString(*set_pos(14, 49), " ".join(wrapped_lines[1:]))
+    # 2. 抬頭 (Pay) - 使用嵌入式中文字型
+    c.setFont(CJK_FONT, 12)
+    c.drawString(*set_pos(22, 32), payee)
 
-        # 4. 數字銀碼 (HK$)
-        c.setFont("Helvetica-Bold", 11)
-        c.drawString(*set_pos(107, 41), f"***{amount:,.2f}")
+    # 3. 英文銀碼 (收窄第一行至 36 字元，防止撞到右邊 HK$ 銀碼)
+    c.setFont("Helvetica-Bold", 9.5)
+    wrapped_lines = textwrap.wrap(amount_words, width=36)
+    if len(wrapped_lines) >= 1:
+        c.drawString(*set_pos(24, 41), wrapped_lines[0])
+    if len(wrapped_lines) >= 2:
+        c.drawString(*set_pos(14, 49), " ".join(wrapped_lines[1:]))
 
-        # 5. 額外劃線
-        if draw_crossing:
-            c.setLineWidth(1)
-            c.line(*set_pos(5, 18), *set_pos(22, 3))
-            c.line(*set_pos(8, 20), *set_pos(25, 5))
-    else:
-        # 背面補充資料
-        c.setFont("MSung-Light", 11)
+    # 4. 數字銀碼 (HK$)
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(*set_pos(107, 41), f"***{amount:,.2f}")
+
+    # 5. 額外劃線
+    if draw_crossing:
+        c.setLineWidth(1)
+        c.line(*set_pos(5, 18), *set_pos(22, 3))
+        c.line(*set_pos(8, 20), *set_pos(25, 5))
+
+    c.restoreState()
+    c.showPage()
+
+    # ================= 第 2 頁：支票背面（如有補充資料） =================
+    if back_notes.strip():
+        c.saveState()
+        c.translate(page_w, page_h)
+        c.rotate(-90)
+
+        c.setFont(CJK_FONT, 11)
         lines = back_notes.splitlines()
         for idx, line in enumerate(lines):
             c.drawString(*set_pos(82, 24 + idx * 6.5), line)
 
-    c.restoreState()
-    c.showPage()
+        c.restoreState()
+        c.showPage()
+
     c.save()
     buffer.seek(0)
     return buffer.getvalue()
@@ -239,7 +268,7 @@ auto_words = amount_to_cheque_words(amount)
 amount_words = st.text_input("英文大寫銀碼（自動轉換，可手動修改）", value=auto_words)
 
 back_notes = st.text_area(
-    "背面補充資料（會連同正面資料一併儲存）",
+    "背面補充資料（會自動生成為 PDF 第 2 頁）",
     key="form_back_notes",
     height=90,
     placeholder="例如：\n李鎧桐\n3A (11)\nNo: 97242293"
@@ -252,7 +281,7 @@ save_col1, save_col2 = st.columns([2, 1])
 with save_col1:
     custom_tag = st.text_input(
         "紀錄備註名稱（留空則自動用「抬頭 + 銀碼」）",
-        placeholder="例如：校車費 / 旅遊巴"
+        placeholder="例如：Hazel School Bus"
     )
 with save_col2:
     st.write("")
@@ -279,20 +308,13 @@ with save_col2:
 
 st.divider()
 
-# 列印 PDF 輸出區
-print_mode = st.radio(
-    "選擇要生成 PDF 的列印面：",
-    ["正面 (抬頭、日期、銀碼)", "背面 (補充資料)"],
-    horizontal=True
+st.info(
+    "🖨️ **Brother 紙匣放紙提示**：\n"
+    "- **列印第 1 頁（正面）**：支票**正面朝下**，**左邊（支票號碼端）朝入紙口**放入。\n"
+    "- **列印第 2 頁（背面）**：支票**背面朝下（正面朝上）**，**左邊（QR Code 端）朝入紙口**放入。"
 )
 
-if print_mode == "正面 (抬頭、日期、銀碼)":
-    st.info("🖨️ **Brother 紙匣放紙（印正面）**：綠色導紙板夾緊支票，**支票正面朝下**，**左邊（支票號碼端）朝入紙口**放入。")
-else:
-    st.info("🖨️ **Brother 紙匣放紙（印背面）**：綠色導紙板夾緊支票，**支票背面朝下（正面朝上）**，**左邊（QR Code 端）朝入紙口**放入。")
-
 pdf_bytes = draw_cheque_pdf(
-    mode=print_mode,
     payee=payee,
     cheque_date=cheque_date,
     amount=amount,
@@ -306,9 +328,9 @@ pdf_bytes = draw_cheque_pdf(
 )
 
 st.download_button(
-    label=f"📥 下載【{print_mode[:2]}】列印用 PDF",
+    label="📥 下載列印用 PDF（第 1 頁正面 ＋ 第 2 頁背面）",
     data=pdf_bytes,
-    file_name=f"hsbc_cheque_{'front' if print_mode.startswith('正面') else 'back'}.pdf",
+    file_name=f"hsbc_cheque_{cheque_date}.pdf",
     mime="application/pdf",
     type="primary",
     use_container_width=True
