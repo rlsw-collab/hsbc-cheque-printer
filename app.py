@@ -24,9 +24,9 @@ COORDS_MM = {
     "cheque_height": 72.0,        # 支票總高度 (mm)
 
     # 2. 日期 (DD  MM  YYYY)
-    "date_day":   (117.0, 19.5),  # 日 (DD)
-    "date_month": (127.0, 19.5),  # 月 (MM)
-    "date_year":  (138.0, 19.5),  # 年 (YYYY)
+    "date_day":   (117.0, 13.5),  # 日 (DD)
+    "date_month": (127.0, 13.5),  # 月 (MM)
+    "date_year":  (138.0, 13.5),  # 年 (YYYY)
 
     # 3. 抬頭 (Pay / 祈付)
     "payee":      (17.0,  20.0),
