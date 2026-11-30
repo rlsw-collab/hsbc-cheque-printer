@@ -137,18 +137,17 @@ def amount_to_cheque_words(amount: float) -> str:
 
 
 def draw_slot_guide(c: canvas.Canvas, slot_left_mm: float, slot_top_mm: float, cheque_w_mm: float, cheque_h_mm: float, page_h_pt: float):
-    """在 A4 紙上繪製支票外框與四角 45 度鎅坑輔助線（供第一次製作 A4 載體紙使用）"""
+    """在 A4 紙上繪製支票外框與四角 45 度鎅坑輔助線（供製作 A4 載體紙使用）"""
     c.saveState()
     c.setStrokeColorRGB(0.65, 0.65, 0.65)
     c.setLineWidth(0.6)
     c.setDash(3, 3)
 
-    # ReportLab 原點在左下角，轉換 top-down 座標
     box_x = slot_left_mm * mm
     box_y = page_h_pt - (slot_top_mm + cheque_h_mm) * mm
     c.rect(box_x, box_y, cheque_w_mm * mm, cheque_h_mm * mm, stroke=1, fill=0)
 
-    # 四個角位 15mm 鎅坑參考實線
+    # 四個角位鎅坑參考實線
     c.setDash()
     c.setStrokeColorRGB(0.2, 0.2, 0.2)
     c.setLineWidth(1.0)
@@ -187,7 +186,7 @@ def draw_cheque_pdf(
 ) -> bytes:
     """
     生成標準 A4 直向 (210mm x 297mm) 列印 PDF：
-    - 支票橫向水平插入 A4 紙上方指定槽位
+    - 支票尺寸已按實物間尺量度校準為 163mm x 72mm
     - 第 1 頁：支票正面
     - 第 2 頁：支票背面（如有補充資料）
     """
@@ -196,7 +195,6 @@ def draw_cheque_pdf(
     c = canvas.Canvas(buffer, pagesize=A4)
 
     def set_pos(cheque_x_mm: float, cheque_y_mm: float):
-        """將相對於支票左上角 (0,0) 的 mm 座標，換算為 A4 頁面座標"""
         abs_x_mm = slot_left_mm + cheque_x_mm + offset_x_mm
         abs_y_from_top_mm = slot_top_mm + cheque_y_mm + offset_y_mm
         return abs_x_mm * mm, page_h - (abs_y_from_top_mm * mm)
@@ -205,27 +203,27 @@ def draw_cheque_pdf(
     if print_guide:
         draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
-    # 1. 日期 (DD  MM  YYYY)
+    # 1. 日期 (DD  MM  YYYY) - 校準落入 Day/Month/Year 格仔正中
     c.setFont("Helvetica-Bold", 11)
-    c.drawString(*set_pos(111, 25), f"{cheque_date.day:02d}")
-    c.drawString(*set_pos(121, 25), f"{cheque_date.month:02d}")
-    c.drawString(*set_pos(132, 25), f"{cheque_date.year}")
+    c.drawString(*set_pos(113, 14.5), f"{cheque_date.day:02d}")
+    c.drawString(*set_pos(123, 14.5), f"{cheque_date.month:02d}")
+    c.drawString(*set_pos(134, 14.5), f"{cheque_date.year}")
 
-    # 2. 抬頭 (Pay)
+    # 2. 抬頭 (Pay) - 貼合第一條橫線
     c.setFont(CJK_FONT, 12)
     c.drawString(*set_pos(22, 32), payee)
 
-    # 3. 英文銀碼 (分兩行避免撞到右邊銀碼框)
+    # 3. 英文銀碼 (分兩行貼合橫線)
     c.setFont("Helvetica-Bold", 9.5)
     wrapped_lines = textwrap.wrap(amount_words, width=36)
     if len(wrapped_lines) >= 1:
         c.drawString(*set_pos(24, 41), wrapped_lines[0])
     if len(wrapped_lines) >= 2:
-        c.drawString(*set_pos(14, 49), " ".join(wrapped_lines[1:]))
+        c.drawString(*set_pos(14, 47.5), " ".join(wrapped_lines[1:]))
 
-    # 4. 數字銀碼 (HK$)
+    # 4. 數字銀碼 (HK$) - 校準落入 HK$ 框正中
     c.setFont("Helvetica-Bold", 11)
-    c.drawString(*set_pos(107, 41), f"***{amount:,.2f}")
+    c.drawString(*set_pos(111, 31.5), f"***{amount:,.2f}")
 
     # 5. 額外劃線
     if draw_crossing:
@@ -243,7 +241,7 @@ def draw_cheque_pdf(
         c.setFont(CJK_FONT, 11)
         lines = back_notes.splitlines()
         for idx, line in enumerate(lines):
-            c.drawString(*set_pos(82, 24 + idx * 6.5), line)
+            c.drawString(*set_pos(82, 22 + idx * 6.5), line)
 
         c.showPage()
 
@@ -299,9 +297,9 @@ with st.sidebar:
     st.divider()
     st.header("📐 A4 載體插槽設定 (mm)")
     print_guide = st.checkbox("印出 A4 鎅坑定位線（製作載體紙時勾選）", value=False)
-    cheque_w = st.number_input("支票總長度 (mm)", value=158.0, step=0.5)
-    cheque_h = st.number_input("支票總高度 (mm)", value=82.0, step=0.5)
-    # 預設水平置中於 A4 (210mm): (210 - 158) / 2 = 26.0mm
+    cheque_w = st.number_input("支票總長度 (mm)", value=163.0, step=0.5)
+    cheque_h = st.number_input("支票總高度 (mm)", value=72.0, step=0.5)
+    # 沿用你已鎅好嘅 A4 載體紙左邊距 (26.0mm) 同頂邊距 (20.0mm)
     slot_left = st.number_input("插槽距離 A4 左邊 (mm)", value=26.0, step=0.5)
     slot_top = st.number_input("插槽距離 A4 頂邊 (mm)", value=20.0, step=0.5)
 
