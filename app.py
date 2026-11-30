@@ -108,6 +108,20 @@ HEADERS = {
 }
 
 
+def parse_safe_date(raw_date) -> date:
+    """安全解析 JSONBin 儲存的日期字串，避免格式差異導致退回今日"""
+    if isinstance(raw_date, date) and not isinstance(raw_date, datetime):
+        return raw_date
+    if isinstance(raw_date, datetime):
+        return raw_date.date()
+    if isinstance(raw_date, str) and len(raw_date.strip()) >= 10:
+        try:
+            return date.fromisoformat(raw_date.strip()[:10])
+        except ValueError:
+            pass
+    return date.today()
+
+
 def load_records_from_jsonbin() -> list:
     if not BIN_ID or not API_KEY:
         return []
@@ -159,6 +173,15 @@ for key, default_val in {
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default_val
+
+
+def apply_loaded_record(rec: dict):
+    """Callback：在元件渲染前把 JSONBin 紀錄寫入 session_state"""
+    st.session_state["form_payee"] = str(rec.get("payee", ""))
+    st.session_state["form_date"] = parse_safe_date(rec.get("date"))
+    st.session_state["form_amount"] = float(rec.get("amount", 0.0))
+    st.session_state["form_back_notes"] = str(rec.get("back_notes", ""))
+    st.session_state["form_crossing"] = bool(rec.get("draw_crossing", False))
 
 
 def amount_to_cheque_words(amount: float) -> str:
@@ -303,7 +326,7 @@ with st.sidebar:
 
     if st.session_state.records:
         record_options = {
-            f"{r['label']} [{r['date']}]": idx
+            f"{r.get('label', '未命名')} [{str(r.get('date', ''))[:10]}]": idx
             for idx, r in enumerate(st.session_state.records)
         }
         selected_label = st.selectbox(
@@ -314,17 +337,12 @@ with st.sidebar:
 
         col_load, col_del = st.columns(2)
         with col_load:
-            if st.button("📥 載入", use_container_width=True):
-                rec = st.session_state.records[selected_idx]
-                st.session_state.form_payee = rec.get("payee", "")
-                try:
-                    st.session_state.form_date = date.fromisoformat(rec.get("date", str(date.today())))
-                except ValueError:
-                    st.session_state.form_date = date.today()
-                st.session_state.form_amount = float(rec.get("amount", 0.0))
-                st.session_state.form_back_notes = rec.get("back_notes", "")
-                st.session_state.form_crossing = bool(rec.get("draw_crossing", False))
-                st.rerun()
+            st.button(
+                "📥 載入",
+                use_container_width=True,
+                on_click=apply_loaded_record,
+                args=(st.session_state.records[selected_idx],)
+            )
 
         with col_del:
             if st.button("🗑️ 刪除", use_container_width=True):
@@ -388,13 +406,14 @@ with save_col2:
         if not payee and not back_notes:
             st.warning("請先填寫抬頭或背面資料再儲存。")
         else:
+            current_date = parse_safe_date(st.session_state.get("form_date", cheque_date))
             display_label = custom_tag.strip() if custom_tag.strip() else f"{payee or '無抬頭'} (${amount:,.2f})"
             new_record = {
                 "id": f"rec_{datetime.now().strftime('%Y%m%d%H%M%S%f')}",
                 "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
                 "label": display_label,
                 "payee": payee,
-                "date": cheque_date.isoformat(),
+                "date": current_date.strftime("%Y-%m-%d"),
                 "amount": amount,
                 "back_notes": back_notes,
                 "draw_crossing": draw_crossing
@@ -413,9 +432,11 @@ st.info(
     "- **第 3 步（印背面）**：將支票翻轉為**背面朝上**插好，整張 A4 **正面朝下、頂部朝入紙口**放入紙匣列印第 2 頁。"
 )
 
+active_cheque_date = parse_safe_date(st.session_state.get("form_date", cheque_date))
+
 pdf_bytes = draw_cheque_pdf(
     payee=payee,
-    cheque_date=cheque_date,
+    cheque_date=active_cheque_date,
     amount=amount,
     amount_words=amount_words,
     back_notes=back_notes,
@@ -432,7 +453,7 @@ pdf_bytes = draw_cheque_pdf(
 st.download_button(
     label="📥 下載 A4 列印用 PDF（第 1 頁正面 ＋ 第 2 頁背面）",
     data=pdf_bytes,
-    file_name=f"cheque_A4_{cheque_date}.pdf",
+    file_name=f"cheque_A4_{active_cheque_date}.pdf",
     mime="application/pdf",
     type="primary",
     use_container_width=True
