@@ -24,19 +24,19 @@ COORDS_MM = {
     "cheque_height": 72.0,         # 支票總高度 (mm)
 
     # 2. 日期 (DD  MM  YYYY)
-    "date_day":   (117.0, 15.0),   # 日 (DD)
-    "date_month": (127.0, 15.0),   # 月 (MM)
-    "date_year":  (138.0, 15.0),   # 年 (YYYY)
+    "date_day":   (117.0, 16.0),   # 日 (DD)
+    "date_month": (127.0, 16.0),   # 月 (MM)
+    "date_year":  (138.0, 16.0),   # 年 (YYYY)
 
     # 3. 抬頭 (Pay / 祈付)
-    "payee":      (17.0,  23.0),
+    "payee":      (17.0,  23.5),
 
     # 4. 英文大寫銀碼 (兩行)
-    "words_line1": (24.0, 32.0),   # 第一行
-    "words_line2": (24.0, 42.0),   # 第二行
+    "words_line1": (24.0, 33.0),   # 第一行
+    "words_line2": (24.0, 43.0),   # 第二行
 
     # 5. 數字銀碼 (HK$ ***)
-    "amount_num": (120.0, 35.0),
+    "amount_num": (120.0, 35.5),
 
     # 6. 左上角雙劃線起點與終點
     "cross_line1_start": (5.0, 18.0),
@@ -45,7 +45,7 @@ COORDS_MM = {
     "cross_line2_end":   (25.0, 5.0),
 
     # 7. 支票背面補充資料 (第 2 頁)
-    "back_start": (100.0, 15.0),   # 背面第一行起點 (X, Y)
+    "back_start": (100.0, 20.0),   # 背面第一行起點 (X, Y)
     "back_line_spacing": 6.5,      # 背面每行行距 (mm)
 }
 
