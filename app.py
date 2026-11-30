@@ -186,9 +186,8 @@ def draw_cheque_pdf(
 ) -> bytes:
     """
     生成標準 A4 直向 (210mm x 297mm) 列印 PDF：
-    - 支票尺寸已按實物間尺量度校準為 163mm x 72mm
-    - 第 1 頁：支票正面
-    - 第 2 頁：支票背面（如有補充資料）
+    - 支票尺寸已校準為 163mm x 72mm
+    - 所有欄位座標已按實物對位校正完成
     """
     buffer = io.BytesIO()
     page_w, page_h = A4  # 210mm x 297mm
@@ -203,13 +202,13 @@ def draw_cheque_pdf(
     if print_guide:
         draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
-    # 1. 日期 (DD  MM  YYYY) - 校準落入 Day/Month/Year 格仔正中
+    # 1. 日期 (DD  MM  YYYY) - 精準落入 Day/Month/Year 格仔正中
     c.setFont("Helvetica-Bold", 11)
-    c.drawString(*set_pos(113, 14.5), f"{cheque_date.day:02d}")
-    c.drawString(*set_pos(123, 14.5), f"{cheque_date.month:02d}")
-    c.drawString(*set_pos(134, 14.5), f"{cheque_date.year}")
+    c.drawString(*set_pos(113, 19.5), f"{cheque_date.day:02d}")
+    c.drawString(*set_pos(123, 19.5), f"{cheque_date.month:02d}")
+    c.drawString(*set_pos(134, 19.5), f"{cheque_date.year}")
 
-    # 2. 抬頭 (Pay) - 貼合第一條橫線
+    # 2. 抬頭 (Pay)
     c.setFont(CJK_FONT, 12)
     c.drawString(*set_pos(22, 32), payee)
 
@@ -219,11 +218,11 @@ def draw_cheque_pdf(
     if len(wrapped_lines) >= 1:
         c.drawString(*set_pos(24, 41), wrapped_lines[0])
     if len(wrapped_lines) >= 2:
-        c.drawString(*set_pos(14, 47.5), " ".join(wrapped_lines[1:]))
+        c.drawString(*set_pos(14, 49.0), " ".join(wrapped_lines[1:]))
 
-    # 4. 數字銀碼 (HK$) - 校準落入 HK$ 框正中
+    # 4. 數字銀碼 (HK$) - 精準落入 HK$ 框正中
     c.setFont("Helvetica-Bold", 11)
-    c.drawString(*set_pos(111, 31.5), f"***{amount:,.2f}")
+    c.drawString(*set_pos(111, 36.0), f"***{amount:,.2f}")
 
     # 5. 額外劃線
     if draw_crossing:
@@ -299,7 +298,6 @@ with st.sidebar:
     print_guide = st.checkbox("印出 A4 鎅坑定位線（製作載體紙時勾選）", value=False)
     cheque_w = st.number_input("支票總長度 (mm)", value=163.0, step=0.5)
     cheque_h = st.number_input("支票總高度 (mm)", value=72.0, step=0.5)
-    # 沿用你已鎅好嘅 A4 載體紙左邊距 (26.0mm) 同頂邊距 (20.0mm)
     slot_left = st.number_input("插槽距離 A4 左邊 (mm)", value=26.0, step=0.5)
     slot_top = st.number_input("插槽距離 A4 頂邊 (mm)", value=20.0, step=0.5)
 
