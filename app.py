@@ -6,6 +6,7 @@ import requests
 import streamlit as st
 from num2words import num2words
 from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -135,6 +136,40 @@ def amount_to_cheque_words(amount: float) -> str:
         return f"{dollar_words} Dollars Only"
 
 
+def draw_slot_guide(c: canvas.Canvas, slot_left_mm: float, slot_top_mm: float, cheque_w_mm: float, cheque_h_mm: float, page_h_pt: float):
+    """在 A4 紙上繪製支票外框與四角 45 度鎅坑輔助線（供第一次製作 A4 載體紙使用）"""
+    c.saveState()
+    c.setStrokeColorRGB(0.65, 0.65, 0.65)
+    c.setLineWidth(0.6)
+    c.setDash(3, 3)
+
+    # ReportLab 原點在左下角，轉換 top-down 座標
+    box_x = slot_left_mm * mm
+    box_y = page_h_pt - (slot_top_mm + cheque_h_mm) * mm
+    c.rect(box_x, box_y, cheque_w_mm * mm, cheque_h_mm * mm, stroke=1, fill=0)
+
+    # 四個角位 15mm 鎅坑參考實線
+    c.setDash()
+    c.setStrokeColorRGB(0.2, 0.2, 0.2)
+    c.setLineWidth(1.0)
+    cut_offset = 4 * mm
+    cut_len = 11 * mm
+
+    # 左上角
+    c.line(box_x - cut_offset, box_y + cheque_h_mm * mm - cut_len, box_x + cut_len, box_y + cheque_h_mm * mm + cut_offset)
+    # 右上角
+    c.line(box_x + cheque_w_mm * mm - cut_len, box_y + cheque_h_mm * mm + cut_offset, box_x + cheque_w_mm * mm + cut_offset, box_y + cheque_h_mm * mm - cut_len)
+    # 左下角
+    c.line(box_x - cut_offset, box_y + cut_len, box_x + cut_len, box_y - cut_offset)
+    # 右下角
+    c.line(box_x + cheque_w_mm * mm - cut_len, box_y - cut_offset, box_x + cheque_w_mm * mm + cut_offset, box_y + cut_len)
+
+    c.setFont(CJK_FONT, 8)
+    c.setFillColorRGB(0.45, 0.45, 0.45)
+    c.drawString(box_x, box_y - 5 * mm, "▲ 沿四個角實線各鎅一條斜坑，將支票四角插入（確保頂邊兩角壓在 A4 紙底層防卡紙）")
+    c.restoreState()
+
+
 def draw_cheque_pdf(
     payee: str,
     cheque_date: date,
@@ -143,24 +178,32 @@ def draw_cheque_pdf(
     back_notes: str,
     cheque_w_mm: float,
     cheque_h_mm: float,
+    slot_left_mm: float,
+    slot_top_mm: float,
     offset_x_mm: float,
     offset_y_mm: float,
-    draw_crossing: bool
+    draw_crossing: bool,
+    print_guide: bool
 ) -> bytes:
+    """
+    生成標準 A4 直向 (210mm x 297mm) 列印 PDF：
+    - 支票橫向水平插入 A4 紙上方指定槽位
+    - 第 1 頁：支票正面
+    - 第 2 頁：支票背面（如有補充資料）
+    """
     buffer = io.BytesIO()
-    page_w = cheque_h_mm * mm
-    page_h = cheque_w_mm * mm
-    c = canvas.Canvas(buffer, pagesize=(page_w, page_h))
+    page_w, page_h = A4  # 210mm x 297mm
+    c = canvas.Canvas(buffer, pagesize=A4)
 
-    def set_pos(x_mm: float, y_mm: float):
-        final_x = (x_mm + offset_x_mm) * mm
-        final_y = -(y_mm + offset_y_mm) * mm
-        return final_x, final_y
+    def set_pos(cheque_x_mm: float, cheque_y_mm: float):
+        """將相對於支票左上角 (0,0) 的 mm 座標，換算為 A4 頁面座標"""
+        abs_x_mm = slot_left_mm + cheque_x_mm + offset_x_mm
+        abs_y_from_top_mm = slot_top_mm + cheque_y_mm + offset_y_mm
+        return abs_x_mm * mm, page_h - (abs_y_from_top_mm * mm)
 
     # ================= 第 1 頁：支票正面 =================
-    c.saveState()
-    c.translate(page_w, page_h)
-    c.rotate(-90)
+    if print_guide:
+        draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
     # 1. 日期 (DD  MM  YYYY)
     c.setFont("Helvetica-Bold", 11)
@@ -190,21 +233,18 @@ def draw_cheque_pdf(
         c.line(*set_pos(5, 18), *set_pos(22, 3))
         c.line(*set_pos(8, 20), *set_pos(25, 5))
 
-    c.restoreState()
     c.showPage()
 
     # ================= 第 2 頁：支票背面（如有補充資料） =================
     if back_notes.strip():
-        c.saveState()
-        c.translate(page_w, page_h)
-        c.rotate(-90)
+        if print_guide:
+            draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
         c.setFont(CJK_FONT, 11)
         lines = back_notes.splitlines()
         for idx, line in enumerate(lines):
             c.drawString(*set_pos(82, 24 + idx * 6.5), line)
 
-        c.restoreState()
         c.showPage()
 
     c.save()
@@ -212,7 +252,7 @@ def draw_cheque_pdf(
     return buffer.getvalue()
 
 
-# ================= Sidebar：JSONBin 紀錄庫與微調 =================
+# ================= Sidebar：JSONBin 紀錄庫與 A4 插槽微調 =================
 with st.sidebar:
     st.header("☁️ JSONBin 支票紀錄庫")
 
@@ -257,11 +297,18 @@ with st.sidebar:
         st.caption("雲端紀錄庫目前為空。")
 
     st.divider()
-    st.header("⚙️ 紙張與列印微調 (mm)")
+    st.header("📐 A4 載體插槽設定 (mm)")
+    print_guide = st.checkbox("印出 A4 鎅坑定位線（製作載體紙時勾選）", value=False)
     cheque_w = st.number_input("支票總長度 (mm)", value=158.0, step=0.5)
     cheque_h = st.number_input("支票總高度 (mm)", value=82.0, step=0.5)
-    offset_x = st.number_input("左右微調 X (+向右 / -向左)", value=0.0, step=0.5)
-    offset_y = st.number_input("上下微調 Y (+向下 / -向上)", value=0.0, step=0.5)
+    # 預設水平置中於 A4 (210mm): (210 - 158) / 2 = 26.0mm
+    slot_left = st.number_input("插槽距離 A4 左邊 (mm)", value=26.0, step=0.5)
+    slot_top = st.number_input("插槽距離 A4 頂邊 (mm)", value=20.0, step=0.5)
+
+    st.divider()
+    st.header("⚙️ 文字細部微調 (mm)")
+    offset_x = st.number_input("文字左右微調 X (+向右 / -向左)", value=0.0, step=0.5)
+    offset_y = st.number_input("文字上下微調 Y (+向下 / -向上)", value=0.0, step=0.5)
 
     st.divider()
     if st.button("🚪 登出鎖定", use_container_width=True):
@@ -270,7 +317,7 @@ with st.sidebar:
 
 
 # ================= 主畫面 =================
-st.title("🧾 支票列印助手")
+st.title("🧾 支票列印助手 (A4 載體版)")
 
 col1, col2 = st.columns([2, 1])
 with col1:
@@ -323,9 +370,10 @@ with save_col2:
 st.divider()
 
 st.info(
-    "🖨️ **Brother 紙匣放紙提示**：\n"
-    "- **列印第 1 頁（正面）**：支票**正面朝下**，**左邊（支票號碼端）朝入紙口**放入。\n"
-    "- **列印第 2 頁（背面）**：支票**背面朝下（正面朝上）**，**左邊（QR Code 端）朝入紙口**放入。"
+    "🖨️ **Brother 底部紙匣放紙指引（設回標準 A4 紙張）**：\n"
+    "- **第 1 步（製作載體紙）**：在左側邊欄勾選「印出 A4 鎅坑定位線」，先印一張空白 A4 紙，沿四角斜線鎅坑並壓平角位。\n"
+    "- **第 2 步（印正面）**：將支票**正面朝上**插入 A4 載體紙，整張 A4 **正面朝下、頂部（支票端）朝入紙口**放入紙匣列印第 1 頁。\n"
+    "- **第 3 步（印背面）**：將支票翻轉為**背面朝上**插好，整張 A4 **正面朝下、頂部朝入紙口**放入紙匣列印第 2 頁。"
 )
 
 pdf_bytes = draw_cheque_pdf(
@@ -336,15 +384,18 @@ pdf_bytes = draw_cheque_pdf(
     back_notes=back_notes,
     cheque_w_mm=cheque_w,
     cheque_h_mm=cheque_h,
+    slot_left_mm=slot_left,
+    slot_top_mm=slot_top,
     offset_x_mm=offset_x,
     offset_y_mm=offset_y,
-    draw_crossing=draw_crossing
+    draw_crossing=draw_crossing,
+    print_guide=print_guide
 )
 
 st.download_button(
-    label="📥 下載列印用 PDF（第 1 頁正面 ＋ 第 2 頁背面）",
+    label="📥 下載 A4 列印用 PDF（第 1 頁正面 ＋ 第 2 頁背面）",
     data=pdf_bytes,
-    file_name=f"cheque_{cheque_date}.pdf",
+    file_name=f"cheque_A4_{cheque_date}.pdf",
     mime="application/pdf",
     type="primary",
     use_container_width=True
