@@ -194,8 +194,8 @@ def draw_slot_guide(c: canvas.Canvas, slot_left_mm: float, slot_top_mm: float, c
     c.line(box_x + cheque_w_mm * mm - cut_len, box_y + cheque_h_mm * mm + cut_offset, box_x + cheque_w_mm * mm + cut_offset, box_y + cheque_h_mm * mm - cut_len)
     c.line(box_x - cut_offset, box_y + cut_len, box_x + cut_len, box_y - cut_offset)
     c.line(box_x + cheque_w_mm * mm - cut_len, box_y - cut_offset, box_x + cheque_w_mm * mm + cut_offset, box_y + cut_len)
-
-    c.setFont(CJK_FONT, 8)
+CJK_FONT, 10
+    c.setFont(CJK_FONT, 14)
     c.setFillColorRGB(0.45, 0.45, 0.45)
     c.drawString(box_x, box_y - 5 * mm, "▲ 沿四個角實線各鎅一條斜坑，將支票四角插入（確保頂邊兩角壓在 A4 紙底層防卡紙）")
     c.restoreState()
@@ -232,17 +232,17 @@ def draw_cheque_pdf(
         draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
     # 1. 日期
-    c.setFont("Helvetica-Bold", 11)
+    c.setFont(CJK_FONT, 14)
     c.drawString(*pos_mm(COORDS_MM["date_day"]),   f"{cheque_date.day:02d}")
     c.drawString(*pos_mm(COORDS_MM["date_month"]), f"{cheque_date.month:02d}")
     c.drawString(*pos_mm(COORDS_MM["date_year"]),  f"{cheque_date.year}")
 
     # 2. 抬頭
-    c.setFont(CJK_FONT, 12)
+    c.setFont(CJK_FONT, 14)
     c.drawString(*pos_mm(COORDS_MM["payee"]), payee)
 
     # 3. 英文銀碼
-    c.setFont("Helvetica-Bold", 9.5)
+    c.setFont(CJK_FONT, 14)
     wrapped_lines = textwrap.wrap(amount_words, width=36)
     if len(wrapped_lines) >= 1:
         c.drawString(*pos_mm(COORDS_MM["words_line1"]), wrapped_lines[0])
@@ -250,7 +250,7 @@ def draw_cheque_pdf(
         c.drawString(*pos_mm(COORDS_MM["words_line2"]), " ".join(wrapped_lines[1:]))
 
     # 4. 數字銀碼
-    c.setFont("Helvetica-Bold", 11)
+    c.setFont(CJK_FONT, 14)
     c.drawString(*pos_mm(COORDS_MM["amount_num"]), f"***{amount:,.2f}")
 
     # 5. 左上角雙劃線
@@ -266,7 +266,7 @@ def draw_cheque_pdf(
         if print_guide:
             draw_slot_guide(c, slot_left_mm, slot_top_mm, cheque_w_mm, cheque_h_mm, page_h)
 
-        c.setFont(CJK_FONT, 11)
+        c.setFont(CJK_FONT, 14)
         for idx, line in enumerate(back_notes.splitlines()):
             c.drawString(
                 *pos_mm(COORDS_MM["back_start"], extra_y_mm=idx * COORDS_MM["back_line_spacing"]),
