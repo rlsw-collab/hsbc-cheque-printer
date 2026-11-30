@@ -109,7 +109,7 @@ HEADERS = {
 
 
 def parse_safe_date(raw_date) -> date:
-    """安全解析 JSONBin 儲存的日期字串，避免格式差異導致退回今日"""
+    """安全解析日期物件或字串"""
     if isinstance(raw_date, date) and not isinstance(raw_date, datetime):
         return raw_date
     if isinstance(raw_date, datetime):
@@ -176,9 +176,9 @@ for key, default_val in {
 
 
 def apply_loaded_record(rec: dict):
-    """Callback：在元件渲染前把 JSONBin 紀錄寫入 session_state"""
+    """Callback：載入舊紀錄的抬頭、銀碼與背面資料，但支票日期自動設為今日"""
     st.session_state["form_payee"] = str(rec.get("payee", ""))
-    st.session_state["form_date"] = parse_safe_date(rec.get("date"))
+    st.session_state["form_date"] = date.today()
     st.session_state["form_amount"] = float(rec.get("amount", 0.0))
     st.session_state["form_back_notes"] = str(rec.get("back_notes", ""))
     st.session_state["form_crossing"] = bool(rec.get("draw_crossing", False))
